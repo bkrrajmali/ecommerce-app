@@ -1,9 +1,11 @@
-# Test, build the images, push them to ECR. Nothing is deployed from here; Argo CD does that.
+# Test, build the images, push them to ECR, then suggest the new version to ecommerce-gitops.
+# Nothing is deployed from here; Argo CD does that after somebody approves the version.
 name: Build
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md"]
   pull_request:
   workflow_dispatch:
 
@@ -48,6 +50,8 @@ jobs:
     # Skipped until AWS_ROLE_ARN is set
     if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
     runs-on: ubuntu-latest
+    env:
+      CAN_SUGGEST: ${{ secrets.GITOPS_DEPLOY_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -74,3 +78,26 @@ jobs:
 
       - name: Show the image version
         run: echo "Images pushed to ECR with the tag $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Get ecommerce-gitops
+        if: env.CAN_SUGGEST == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bkrrajmali/ecommerce-gitops
+          ref: main
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
+          path: gitops
+
+      - name: Push a branch with the new version
+        if: env.CAN_SUGGEST == 'true'
+        working-directory: gitops
+        run: |
+          branch="release-${GITHUB_SHA::7}"
+          sed -i "s|newTag: .*|newTag: \"$GITHUB_SHA\"|" app/kustomization.yaml
+          if git diff --quiet; then echo "ecommerce-gitops already has this version"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Release ${GITHUB_SHA::7}"
+          git push --force origin "$branch"
+          echo "Open the pull request: https://github.com/bkrrajmali/ecommerce-gitops/compare/main...$branch?expand=1" | tee -a "$GITHUB_STEP_SUMMARY"
