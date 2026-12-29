@@ -1,4 +1,4 @@
-# The pipeline replaces REGISTRY and TAG before applying this file.
+# REGISTRY and TAG are filled in when this file moves to the Argo CD repo.
 apiVersion: v1
 kind: Service
 metadata:

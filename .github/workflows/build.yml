@@ -1,5 +1,5 @@
-# Test, build the images, push them to ECR, deploy to EKS.
-name: Deploy
+# Test, build the images, push them to ECR. Nothing is deployed from here; Argo CD does that.
+name: Build
 
 on:
   push:
@@ -12,11 +12,10 @@ permissions:
   id-token: write # log in to AWS without stored keys
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: build-${{ github.ref }}
 
 env:
   AWS_REGION: us-east-1
-  CLUSTER: ecommerce-eks
 
 jobs:
   test:
@@ -44,9 +43,9 @@ jobs:
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8080/api/products | grep coffee-filter
           curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors http://localhost:8080/api/orders/SAMPLE01 | grep Delivered
 
-  deploy:
+  build:
     needs: test
-    # Skipped until the infrastructure exists and AWS_ROLE_ARN is set
+    # Skipped until AWS_ROLE_ARN is set
     if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
     runs-on: ubuntu-latest
     steps:
@@ -73,26 +72,5 @@ jobs:
           docker push "$REGISTRY/ecommerce/orders:$GITHUB_SHA"
           docker push "$REGISTRY/ecommerce/web:$GITHUB_SHA"
 
-      - name: Deploy to EKS
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-        run: |
-          aws eks update-kubeconfig --name "$CLUSTER"
-          kubectl config set-context --current --namespace ecommerce
-          sed -i "s|REGISTRY|$REGISTRY|; s|TAG|$GITHUB_SHA|" k8s/*.yaml
-          kubectl apply -f k8s/
-          kubectl rollout status deployment/catalog --timeout=5m
-          kubectl rollout status deployment/orders --timeout=5m
-          kubectl rollout status deployment/web --timeout=5m
-
-      - name: Show the shop's address
-        run: |
-          kubectl wait service/web --for=jsonpath='{.status.loadBalancer.ingress[0].hostname}' --timeout=3m
-          host=$(kubectl get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
-          echo "Shop: http://$host (a new load balancer needs about 3 minutes before it answers)" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: If it failed, show why
-        if: failure()
-        run: |
-          kubectl get pods
-          kubectl logs -l 'app in (catalog, orders, web)' --tail 30 --prefix
+      - name: Show the image version
+        run: echo "Images pushed to ECR with the tag $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
