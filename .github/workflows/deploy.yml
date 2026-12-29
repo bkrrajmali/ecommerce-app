@@ -1,0 +1,98 @@
+# Test, build the images, push them to ECR, deploy to EKS.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # log in to AWS without stored keys
+
+concurrency:
+  group: deploy-${{ github.ref }}
+
+env:
+  AWS_REGION: us-east-1
+  CLUSTER: ecommerce-eks
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test catalog
+        run: cd services/catalog && npm ci && npm test
+      - name: Test orders
+        run: cd services/orders && npm ci && npm test
+      - name: Build the images and open the shop
+        run: |
+          docker compose up --build --detach
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8080/api/products | grep -q coffee-filter
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors http://localhost:8080/api/orders/SAMPLE01 | grep -q Delivered
+
+  deploy:
+    needs: test
+    # Skipped until the infrastructure exists and AWS_ROLE_ARN is set
+    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Build and push the images
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          docker build -t "$REGISTRY/ecommerce/catalog:$GITHUB_SHA" services/catalog
+          docker build -t "$REGISTRY/ecommerce/orders:$GITHUB_SHA" services/orders
+          docker build -t "$REGISTRY/ecommerce/web:$GITHUB_SHA" web
+          docker push "$REGISTRY/ecommerce/catalog:$GITHUB_SHA"
+          docker push "$REGISTRY/ecommerce/orders:$GITHUB_SHA"
+          docker push "$REGISTRY/ecommerce/web:$GITHUB_SHA"
+
+      - name: Deploy to EKS
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          aws eks update-kubeconfig --name "$CLUSTER"
+          kubectl config set-context --current --namespace ecommerce
+          sed -i "s|REGISTRY|$REGISTRY|; s|TAG|$GITHUB_SHA|" k8s/*.yaml
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/catalog --timeout=5m
+          kubectl rollout status deployment/orders --timeout=5m
+          kubectl rollout status deployment/web --timeout=5m
+
+      - name: Show the shop's address
+        run: |
+          kubectl wait service/web --for=jsonpath='{.status.loadBalancer.ingress[0].hostname}' --timeout=3m
+          host=$(kubectl get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          echo "Shop: http://$host (a new load balancer needs about 3 minutes before it answers)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: If it failed, show why
+        if: failure()
+        run: |
+          kubectl get pods
+          kubectl logs -l 'app in (catalog, orders, web)' --tail 30 --prefix

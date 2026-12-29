@@ -1,0 +1,35 @@
+# The whole shop on your own computer: docker compose up --build, then http://localhost:8080
+x-db: &db
+  PGHOST: db
+  PGUSER: shop
+  PGPASSWORD: local-only
+  PGDATABASE: shop
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: shop
+    healthcheck:
+      test: pg_isready -U shop -h 127.0.0.1
+      interval: 2s
+      retries: 20
+
+  catalog:
+    build: services/catalog
+    environment: *db
+    depends_on:
+      db: { condition: service_healthy }
+
+  orders:
+    build: services/orders
+    environment: *db
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: web
+    ports: ["8080:8080"]
+    depends_on: [catalog, orders]
