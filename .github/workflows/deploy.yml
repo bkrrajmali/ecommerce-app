@@ -41,8 +41,8 @@ jobs:
       - name: Build the images and open the shop
         run: |
           docker compose up --build --detach
-          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8080/api/products | grep -q coffee-filter
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors http://localhost:8080/api/orders/SAMPLE01 | grep -q Delivered
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8080/api/products | grep coffee-filter
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors http://localhost:8080/api/orders/SAMPLE01 | grep Delivered
 
   deploy:
     needs: test
