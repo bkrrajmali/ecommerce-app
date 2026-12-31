@@ -6,8 +6,8 @@
 @font-face { font-family: Mukta; font-weight: 600; src: url(fonts/mukta-ext-600.woff2) format('woff2'); font-display: swap; unicode-range: U+0100-024F, U+20A8, U+20B9; }
 
 :root {
-  --wall: #b9dfae;      /* distemper blue */
-  --wall-deep: #93c585;
+  --wall: #a9d3d6;      /* distemper blue */
+  --wall-deep: #83bac0;
   --ink: #12363f;
   --teak: #6a3d24;
   --teak-lit: #96603c;
