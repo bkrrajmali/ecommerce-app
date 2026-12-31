@@ -44,14 +44,14 @@ svg { display: block; width: 100%; height: 100%; }
 /* ---------- Hero: one long shelf ---------- */
 .hero { padding: clamp(16px, 2vw, 32px) 0 0; }
 .hero-text { padding: 0 var(--side); display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px 56px; align-items: end; }
-h1 { font-size: clamp(34px, 3.6vw, 56px); }
+h1 { font-size: clamp(28px, 2.4vw, 40px); }
 .hero-text p { font-size: 20px; max-width: 34ch; padding-bottom: 8px; }
-.hero-shelf { display: flex; justify-content: space-around; align-items: end; gap: 2vw; margin-top: clamp(28px, 4vw, 52px); padding: 0 var(--side); border-bottom: 18px solid var(--teak); position: relative; }
+.hero-shelf { display: flex; justify-content: space-around; align-items: end; gap: 2vw; margin-top: clamp(8px, 1vw, 16px); padding: 0 var(--side); border-bottom: 18px solid var(--teak); position: relative; }
 .hero-shelf::after { content: ''; position: absolute; inset: 100% 0 auto; height: 4px; background: var(--teak-lit); }
-.hero-shelf > div { flex: 0 1 auto; width: calc(var(--w) * .55); aspect-ratio: 1; }
+.hero-shelf > div { flex: 0 1 auto; width: calc(var(--w) * .3); aspect-ratio: 1; }
 
 /* ---------- The wall: products stand on planks, not in boxes ---------- */
-.shop { padding: 64px var(--side) 72px; background: var(--paper); }
+.shop { padding: 28px var(--side) 72px; background: var(--paper); }
 .filters { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-bottom: 20px; }
 .filters button { min-height: 44px; padding: 0; border: 0; background: none; font-size: 20px; color: #47656d; border-bottom: 3px solid transparent; }
 .filters button:hover { color: var(--ink); }
